@@ -36,7 +36,7 @@ const FW = 1.7; // picture box
 const FH = 1.3;
 const LABEL_W = 1.7; // the text label under each picture
 const LABEL_H = 0.58;
-const PLASTER = '#ebe5d3';
+const PLASTER = '#f4eee0';
 
 interface Wall { origin: THREE.Vector3; along: THREE.Vector3; normal: THREE.Vector3 }
 // North, east, south, west. "along" runs left to right as you face the wall from inside the room.
@@ -51,11 +51,14 @@ const WALLS: Wall[] = [
 // The south wall keeps the middle clear for the two doorways.
 function slots(count: number, wall: number): number[] {
   if (count === 0) return [];
+  // Spread pictures evenly across the middle of the wall, clear of the corners.
+  const spread = (n: number, span: number) =>
+    (n === 1 ? [0] : Array.from({ length: n }, (_, i) => -span + (2 * span * i) / (n - 1)));
   if (wall === 2) {
-    return [[3.6], [-3.6, 3.6], [-4, -3.3, 3.3], [-4, -3.3, 3.3, 4]][Math.min(count, 4) - 1] ?? [];
+    // The south wall keeps clear around the two doorways at x = ±1.5.
+    return count <= 2 ? spread(count, 3.2) : [-3.5, 0, 3.5].slice(0, count);
   }
-  if (count === 1) return [0];
-  return Array.from({ length: count }, (_, i) => -3.8 + (7.6 * i) / (count - 1));
+  return spread(count, count <= 2 ? 1.8 : count === 3 ? 2.8 : 3.4);
 }
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
@@ -212,38 +215,38 @@ function figure(o: FigureOpts): THREE.Group {
   torso.position.y = o.seated ? 0.49 : 0.0;
   // Standing: legs reach the floor, so the torso begins at 0.8.
   if (!o.seated) torso.position.y = 0.8;
+  torso.scale.set(1.2, 1, 1.15);
   g.add(torso);
   if (o.seated) {
     for (const x of [-0.1, 0.1]) {
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.3, 6, 12), cloth);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.3, 6, 12), cloth);
       thigh.rotation.x = Math.PI / 2;
       thigh.position.set(x, 0.55, 0.2);
-      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.36, 6, 12), cloth);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.36, 6, 12), cloth);
       shin.position.set(x, 0.3, 0.42);
       g.add(thigh, shin);
     }
   } else {
     for (const x of [-0.1, 0.1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.6, 6, 12), cloth);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.6, 6, 12), cloth);
       leg.position.set(x, 0.43, 0);
       g.add(leg);
     }
   }
   const armY = base + 0.36;
   for (const x of [-0.27, 0.27]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.42, 6, 10), cloth);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 6, 10), cloth);
     if (o.seated) {
-      arm.rotation.x = Math.PI / 2 - 0.3;
-      arm.position.set(x, 1.12, 0.14);
+      arm.position.set(x, 0.92, 0.2);
     } else {
       arm.position.set(x, armY - 0.05, 0);
     }
     g.add(arm);
   }
   const headY = base + 0.8 + 0.14;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 16), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 16), skin);
   head.position.set(0, headY, 0.01);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
   hair.position.set(0, headY + 0.01, 0.01);
   g.add(head, hair);
   g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -267,10 +270,10 @@ function guard(): THREE.Group {
   // The cap sits on top of the head, with a peak towards the front.
   const headY = 0.49 + 0.8 + 0.14 + 0.04;
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.08, 20), uniform);
-  cap.position.set(0, headY + 0.12, 0.01);
+  cap.position.set(0, headY + 0.17, 0.01);
   const peak = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), uniform);
   peak.rotation.x = Math.PI / 2;
-  peak.position.set(0, headY + 0.1, 0.16);
+  peak.position.set(0, headY + 0.13, 0.16);
   const badge = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), brass);
   badge.position.set(-0.1, 0.93 + 0.04, 0.2);
   g.add(chairSeat, chairBack, chairLegs, fig, cap, peak, badge);
@@ -348,9 +351,9 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const applyCamera = () => { camera.rotation.set(pitch, yaw, 0, 'YXZ'); requestRender(); };
 
   // Light: warm ceiling lamps and a soft overall wash.
-  scene.add(new THREE.HemisphereLight('#fff6e6', '#7a6a58', 1.2));
+  scene.add(new THREE.HemisphereLight('#fffaf0', '#b8a58a', 1.8));
   // A soft window-like light from high above, giving gentle shadows under the seating and figures.
-  const sun = new THREE.DirectionalLight('#ffe9c4', 0.8);
+  const sun = new THREE.DirectionalLight('#ffe9c4', 1.0);
   sun.position.set(-3, 6, 3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -366,7 +369,7 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const fixtureMat = new THREE.MeshStandardMaterial({ color: '#b8995a', metalness: 0.5, roughness: 0.4 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#fff3d6' });
   for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) {
-    const lamp = new THREE.PointLight('#ffe7bd', 2.2, 12, 1.6);
+    const lamp = new THREE.PointLight('#ffe7bd', 3.0, 12, 1.6);
     lamp.position.set(x, H - 0.5, z);
     scene.add(lamp);
     // A brass drop from the ceiling with a visible bulb, so the lamps look like fittings.
@@ -381,7 +384,7 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
 
   // The room itself: floor, ceiling and four plastered walls.
   const woodTex = canvasTexture(256, 256, (ctx, w, h) => {
-    const tones = ['#b98d5e', '#ab7f50', '#c29868', '#a57a4b'];
+    const tones = ['#d9b084', '#cda277', '#e0b78b', '#c99c6e'];
     const plank = 32;
     for (let x = 0; x < w; x += plank) {
       ctx.fillStyle = tones[(x / plank) % tones.length];
@@ -565,13 +568,40 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   scene.add(rug);
 
   // Seating in the middle of the room, and visitors looking at the exhibits.
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
-  bench.position.set(0, 0.225, 0.6);
-  bench.castShadow = true;
-  bench.receiveShadow = true;
+  // A cushioned bench: a timber frame on turned legs, a teal cushion and brass tufting.
+  const bench = new THREE.Group();
+  const timber = new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.7 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: '#4f7a6c', roughness: 0.95 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#d4af5a', metalness: 0.4, roughness: 0.4 });
+  const legProfile = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.05, 0), new THREE.Vector2(0.03, 0.1),
+    new THREE.Vector2(0.06, 0.2), new THREE.Vector2(0.04, 0.3), new THREE.Vector2(0.05, 0.36), new THREE.Vector2(0, 0.36),
+  ];
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 0.5), timber);
+  frame.position.y = 0.31;
+  bench.add(frame);
+  for (const x of [-0.9, 0.9]) {
+    for (const z of [-0.18, 0.18]) {
+      const leg = new THREE.Mesh(new THREE.LatheGeometry(legProfile, 14), timber);
+      leg.position.set(x, 0, z);
+      bench.add(leg);
+    }
+  }
+  const cushion = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 1.7, 8, 20), cushionMat);
+  cushion.rotation.z = Math.PI / 2;
+  cushion.scale.set(1, 1, 2.5);
+  cushion.position.y = 0.4;
+  bench.add(cushion);
+  for (const x of [-0.6, 0, 0.6]) {
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), brass);
+    tuft.position.set(x, 0.49, 0);
+    bench.add(tuft);
+  }
+  bench.position.set(0, 0, 0.6);
+  bench.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(bench);
   const seated = figure({ shirt: '#3d6a8c', seated: true, hair: '#6b4a2e' });
-  seated.position.set(-0.5, 0.45, 0.6);
+  seated.position.set(-0.5, 0, 0.6);
   seated.rotation.y = Math.PI;
   scene.add(seated);
   const standing = figure({ shirt: '#8a3b5c', seated: false, hair: '#2a1d17' });
