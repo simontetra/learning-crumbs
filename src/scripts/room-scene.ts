@@ -193,51 +193,86 @@ function goldFrameGeometry(): THREE.ExtrudeGeometry {
   return geo;
 }
 
-function person(color: string, seated: boolean): THREE.Group {
+// A rounded figure: a lathed coat for the body, capsule limbs and a domed head.
+// The origin is on the floor for a standing figure, and at seat height for a seated one.
+interface FigureOpts { shirt: string; skin?: string; hair?: string; seated: boolean; uniform?: boolean }
+function figure(o: FigureOpts): THREE.Group {
   const g = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: '#c99a74', roughness: 0.8 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
-  if (seated) {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.6, 12), cloth);
-    body.position.y = 0.75;
-    head.position.y = 1.2;
-    g.add(body, head);
+  const cloth = new THREE.MeshStandardMaterial({ color: o.shirt, roughness: 0.85 });
+  const skin = new THREE.MeshStandardMaterial({ color: o.skin ?? '#c99a74', roughness: 0.7 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: o.hair ?? '#3b2a20', roughness: 0.9 });
+  const coat = new THREE.LatheGeometry([
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.16, 0), new THREE.Vector2(0.19, 0.12),
+    new THREE.Vector2(0.2, 0.4), new THREE.Vector2(0.19, 0.62), new THREE.Vector2(0.22, 0.74),
+    new THREE.Vector2(0.17, 0.8), new THREE.Vector2(0, 0.8),
+  ], 28);
+  const base = o.seated ? 0.49 : 0.8;
+  const torso = new THREE.Mesh(coat, cloth);
+  torso.position.y = o.seated ? 0.49 : 0;
+  torso.position.y = o.seated ? 0.49 : 0.0;
+  // Standing: legs reach the floor, so the torso begins at 0.8.
+  if (!o.seated) torso.position.y = 0.8;
+  g.add(torso);
+  if (o.seated) {
+    for (const x of [-0.1, 0.1]) {
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.3, 6, 12), cloth);
+      thigh.rotation.x = Math.PI / 2;
+      thigh.position.set(x, 0.55, 0.2);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.36, 6, 12), cloth);
+      shin.position.set(x, 0.3, 0.42);
+      g.add(thigh, shin);
+    }
   } else {
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 10), cloth);
-    legs.position.y = 0.4;
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.7, 12), cloth);
-    body.position.y = 1.15;
-    head.position.y = 1.66;
-    g.add(legs, body, head);
+    for (const x of [-0.1, 0.1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.6, 6, 12), cloth);
+      leg.position.set(x, 0.43, 0);
+      g.add(leg);
+    }
   }
+  const armY = base + 0.36;
+  for (const x of [-0.27, 0.27]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.42, 6, 10), cloth);
+    if (o.seated) {
+      arm.rotation.x = Math.PI / 2 - 0.3;
+      arm.position.set(x, 1.12, 0.14);
+    } else {
+      arm.position.set(x, armY - 0.05, 0);
+    }
+    g.add(arm);
+  }
+  const headY = base + 0.8 + 0.14;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 16), skin);
+  head.position.set(0, headY, 0.01);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
+  hair.position.set(0, headY + 0.01, 0.01);
+  g.add(head, hair);
   return g;
 }
 
-// A guard on a dark chair, facing into the room. Seated figures are built with the chair's seat at y 0.45.
+// A guard: the same figure in a green uniform with a cap and brass badge, on a dark wooden chair.
 function guard(): THREE.Group {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: '#4a3324', roughness: 0.8 });
-  const uniform = new THREE.MeshStandardMaterial({ color: '#1f3a2e', roughness: 0.9 });
   const brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.6, roughness: 0.35 });
-  const skin = new THREE.MeshStandardMaterial({ color: '#c99a74', roughness: 0.8 });
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), wood);
-  seat.position.set(0, 0.45, 0);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.06), wood);
-  back.position.set(0, 0.73, -0.24);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), wood);
-  legs.position.set(0, 0.21, 0);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 12), uniform);
-  body.position.set(0, 0.8, 0.02);
-  const badge = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), brass);
-  badge.position.set(-0.1, 0.92, 0.2);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
-  head.position.set(0, 1.3, 0.02);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), uniform);
-  cap.position.set(0, 1.42, 0.02);
-  const peak = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.12), uniform);
-  peak.position.set(0, 1.4, 0.13);
-  g.add(seat, back, legs, body, badge, head, cap, peak);
+  const uniform = new THREE.MeshStandardMaterial({ color: '#1f3a2e', roughness: 0.9 });
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), wood);
+  chairSeat.position.set(0, 0.45, 0);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.06), wood);
+  chairBack.position.set(0, 0.73, -0.24);
+  const chairLegs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), wood);
+  chairLegs.position.set(0, 0.21, 0);
+  const fig = figure({ shirt: '#1f3a2e', seated: true });
+  fig.position.set(0, 0.04, 0);
+  // The cap sits on top of the head, with a peak towards the front.
+  const headY = 0.49 + 0.8 + 0.14 + 0.04;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.08, 20), uniform);
+  cap.position.set(0, headY + 0.12, 0.01);
+  const peak = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), uniform);
+  peak.rotation.x = Math.PI / 2;
+  peak.position.set(0, headY + 0.1, 0.16);
+  const badge = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), brass);
+  badge.position.set(-0.1, 0.93 + 0.04, 0.2);
+  g.add(chairSeat, chairBack, chairLegs, fig, cap, peak, badge);
   return g;
 }
 
@@ -487,13 +522,14 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
   bench.position.set(0, 0.225, 0.6);
   scene.add(bench);
-  const seated = person('#3d6a8c', true);
+  const seated = figure({ shirt: '#3d6a8c', seated: true, hair: '#6b4a2e' });
   seated.position.set(-0.5, 0.45, 0.6);
+  seated.rotation.y = Math.PI;
   scene.add(seated);
-  const standing = person('#8a3b5c', false);
+  const standing = figure({ shirt: '#8a3b5c', seated: false, hair: '#2a1d17' });
   standing.position.set(-1.8, 0, -1.2);
   scene.add(standing);
-  const visitor = person('#b5832e', false);
+  const visitor = figure({ shirt: '#b5832e', seated: false, hair: '#c9a46a', skin: '#e0b48f' });
   visitor.position.set(1.7, 0, -2.4);
   visitor.rotation.y = Math.PI * 0.9;
   scene.add(visitor);
@@ -506,7 +542,7 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     scene.add(g);
   }
 
-  // A potted plant in the south-west corner.
+  // Potted plants on open floor, clear of the wall exhibits.
   const plant = new THREE.Group();
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.45, 14), new THREE.MeshStandardMaterial({ color: '#8c4a2f', roughness: 0.9 }));
   pot.position.y = 0.225;
@@ -517,8 +553,11 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     plant.add(leaf);
   }
   plant.add(pot);
-  plant.position.set(-4.1, 0, 4.1);
+  plant.position.set(-3.4, 0, 0.6);
   scene.add(plant);
+  const plant2 = plant.clone();
+  plant2.position.set(3.6, 0, -0.6);
+  scene.add(plant2);
 
   // A stand with a floor plan, in the south-east corner. Clicking it opens the floor plan page.
   const stand = new THREE.Group();
