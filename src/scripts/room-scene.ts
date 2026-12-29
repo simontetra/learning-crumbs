@@ -214,6 +214,33 @@ function person(color: string, seated: boolean): THREE.Group {
   return g;
 }
 
+// A guard on a dark chair, facing into the room. Seated figures are built with the chair's seat at y 0.45.
+function guard(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: '#4a3324', roughness: 0.8 });
+  const uniform = new THREE.MeshStandardMaterial({ color: '#1f3a2e', roughness: 0.9 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.6, roughness: 0.35 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#c99a74', roughness: 0.8 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), wood);
+  seat.position.set(0, 0.45, 0);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.06), wood);
+  back.position.set(0, 0.73, -0.24);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), wood);
+  legs.position.set(0, 0.21, 0);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.62, 12), uniform);
+  body.position.set(0, 0.8, 0.02);
+  const badge = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), brass);
+  badge.position.set(-0.1, 0.92, 0.2);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
+  head.position.set(0, 1.3, 0.02);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), uniform);
+  cap.position.set(0, 1.42, 0.02);
+  const peak = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.12), uniform);
+  peak.position.set(0, 1.4, 0.13);
+  g.add(seat, back, legs, body, badge, head, cap, peak);
+  return g;
+}
+
 export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -283,10 +310,20 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
 
   // Light: warm ceiling lamps and a soft overall wash.
   scene.add(new THREE.HemisphereLight('#fff6e6', '#7a6a58', 1.2));
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: '#b8995a', metalness: 0.5, roughness: 0.4 });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#fff3d6' });
   for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) {
     const lamp = new THREE.PointLight('#ffe7bd', 2.2, 12, 1.6);
     lamp.position.set(x, H - 0.5, z);
     scene.add(lamp);
+    // A brass drop from the ceiling with a visible bulb, so the lamps look like fittings.
+    const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 6), fixtureMat);
+    drop.position.set(x, H - 0.2, z);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.08, 0.14, 16, 1, true), fixtureMat);
+    shade.position.set(x, H - 0.45, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), bulbMat);
+    bulb.position.set(x, H - 0.52, z);
+    scene.add(drop, shade, bulb);
   }
 
   // The room itself: floor, ceiling and four plastered walls.
@@ -320,11 +357,23 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
   plasterTex.repeat.set(3, 1);
   const wallMat = new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.95 });
+  // Skirting boards along the foot of each wall, and a dark cornice line where wall meets ceiling.
+  const skirtMat = new THREE.MeshStandardMaterial({ color: '#5a4030', roughness: 0.7 });
+  const corniceMat = new THREE.MeshStandardMaterial({ color: '#f1ead8', roughness: 0.9 });
   for (const w of WALLS) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, H), wallMat);
     wall.position.set(w.origin.x, H / 2, w.origin.z);
     wall.lookAt(wall.position.clone().add(w.normal));
     scene.add(wall);
+
+    const quarterTurn = w.normal.x !== 0 ? Math.PI / 2 : 0;
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(2 * R, 0.14, 0.03), skirtMat);
+    skirt.position.set(w.origin.x + w.normal.x * 0.015, 0.07, w.origin.z + w.normal.z * 0.015);
+    skirt.rotation.y = quarterTurn;
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(2 * R, 0.12, 0.06), corniceMat);
+    cornice.position.set(w.origin.x + w.normal.x * 0.03, H - 0.06, w.origin.z + w.normal.z * 0.03);
+    cornice.rotation.y = quarterTurn;
+    scene.add(skirt, cornice);
   }
 
   // Everything a visitor can click or hover: pictures, labels, doorways and the floor plan.
@@ -408,7 +457,33 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   doorway(cfg.prev, '← Previous room', 'Back to the galleries', -1.5);
   doorway(cfg.next, 'Next room →', 'Coming soon', 1.5);
 
-  // Seating in the middle of the room, and two people looking at the exhibits.
+  // A rug under the central seating, with a border and a simple repeat pattern.
+  const rugTex = canvasTexture(512, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#7a2e2e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#d9b26a';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+    ctx.strokeStyle = '#2f5b4a';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(60, 60, w - 120, h - 120);
+    ctx.fillStyle = '#d9b26a';
+    for (let x = 110; x < w - 80; x += 70) {
+      ctx.beginPath();
+      ctx.moveTo(x, h / 2 - 22);
+      ctx.lineTo(x + 22, h / 2);
+      ctx.lineTo(x, h / 2 + 22);
+      ctx.lineTo(x - 22, h / 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.3), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(0, 0.012, 0.3);
+  scene.add(rug);
+
+  // Seating in the middle of the room, and visitors looking at the exhibits.
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
   bench.position.set(0, 0.225, 0.6);
   scene.add(bench);
@@ -418,6 +493,32 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const standing = person('#8a3b5c', false);
   standing.position.set(-1.8, 0, -1.2);
   scene.add(standing);
+  const visitor = person('#b5832e', false);
+  visitor.position.set(1.7, 0, -2.4);
+  visitor.rotation.y = Math.PI * 0.9;
+  scene.add(visitor);
+
+  // A guard on a chair just inside each doorway on the south wall, facing into the room.
+  for (const x of [-1.5, 1.5]) {
+    const g = guard();
+    g.position.set(x, 0, R - 0.9);
+    g.rotation.y = Math.PI;
+    scene.add(g);
+  }
+
+  // A potted plant in the south-west corner.
+  const plant = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.45, 14), new THREE.MeshStandardMaterial({ color: '#8c4a2f', roughness: 0.9 }));
+  pot.position.y = 0.225;
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#3f6b3a', roughness: 0.9 });
+  for (const [dx, dy, dz, r] of [[0, 0.95, 0, 0.42], [-0.22, 0.75, 0.1, 0.28], [0.25, 0.8, -0.12, 0.3], [0.05, 1.3, 0.05, 0.26]] as const) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), leafMat);
+    leaf.position.set(dx, dy, dz);
+    plant.add(leaf);
+  }
+  plant.add(pot);
+  plant.position.set(-4.1, 0, 4.1);
+  scene.add(plant);
 
   // A stand with a floor plan, in the south-east corner. Clicking it opens the floor plan page.
   const stand = new THREE.Group();
