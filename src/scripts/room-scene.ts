@@ -522,7 +522,7 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     const onThisWall = cfg.exhibits.map((_, j) => j).filter((j) => j % 4 === wi);
     const s = slots(onThisWall.length, wi)[onThisWall.indexOf(i)];
     const g = makeExhibit(e);
-    hang(g, wi, s, EYE + 0.15, 0.04);
+    hang(g, wi, s, EYE + 0.55, 0.04);
     clickable.add(g);
   });
 
