@@ -12,7 +12,11 @@
   "license": "ISC",
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",
-    "astro": "^5.18.2"
+    "astro": "^5.18.2",
+    "three": "^0.170.0"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@types/three": "^0.170.0"
+  }
 }

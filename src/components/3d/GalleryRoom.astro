@@ -1,0 +1,71 @@
+---
+// A room you can walk into. Shown as a button first; the 3D scene loads only when someone chooses it.
+// Without WebGL, or with JavaScript off, the button is hidden or absent and the list below the room
+// still gives every exhibit and doorway, with the same links.
+import type { RoomConfig } from '../../scripts/room-scene';
+
+interface Props { config: RoomConfig }
+const { config } = Astro.props;
+// Escape "<" so a title can never end the script element early.
+const json = JSON.stringify(config).replace(/</g, '\\u003c');
+---
+<section class="walk-in" data-walk-in aria-label={`Walk into ${config.title}`}>
+  <div class="walk-stage" data-stage tabindex="0" role="group" aria-label={`${config.title}, 3D view. Drag to look around, or use the arrow keys. Every exhibit is also listed below.`} hidden></div>
+  <button type="button" class="walk-enter" data-enter>Enter the room</button>
+  <script is:inline type="application/json" data-room-config set:html={json}></script>
+</section>
+
+<style>
+  .walk-in { margin: 24px 0 8px; }
+  .walk-stage {
+    position: relative; width: 100%; height: min(72vh, 620px); min-height: 360px;
+    border-radius: 14px; overflow: hidden; background: #ebe5d3; border: 1px solid var(--rule);
+  }
+  .walk-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .walk-enter {
+    font: inherit; font-family: var(--font-label); font-size: 0.95rem; color: var(--label);
+    background: var(--accent); border: 0; border-radius: 999px; padding: 10px 20px; cursor: pointer;
+  }
+  .walk-enter:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .walk-enter[hidden] { display: none; }
+  .walk-enter:disabled { opacity: 0.7; cursor: progress; }
+  :global(.walk-pop) {
+    position: absolute; z-index: 2; pointer-events: none; max-width: 260px;
+    display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px;
+    background: var(--label); color: var(--ink); border: 1px solid var(--rule);
+    box-shadow: 0 10px 24px -12px rgb(37 43 32 / 0.5); font-family: var(--font-body); font-size: 0.95rem; line-height: 1.4;
+  }
+  :global(.walk-pop[hidden]) { display: none; }
+  :global(.walk-pop strong) { font-family: var(--font-display); color: var(--heading); }
+</style>
+
+<script>
+  // Only offer the room where WebGL is available, and load the scene when asked.
+  const hasWebGL = () => {
+    try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+  };
+  document.querySelectorAll<HTMLElement>('[data-walk-in]').forEach((box) => {
+    const btn = box.querySelector<HTMLButtonElement>('[data-enter]');
+    const stage = box.querySelector<HTMLElement>('[data-stage]');
+    const cfgEl = box.querySelector<HTMLScriptElement>('script[data-room-config]');
+    if (!btn || !stage || !cfgEl) return;
+    if (!hasWebGL()) { btn.hidden = true; return; }
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Opening the room…';
+      try {
+        const { mountRoom } = await import('../../scripts/room-scene');
+        const config = JSON.parse(cfgEl.textContent || '{}');
+        stage.hidden = false;
+        btn.hidden = true;
+        mountRoom(stage, config);
+        stage.focus({ preventScroll: true });
+      } catch {
+        // If the scene fails to load, the list below still works.
+        btn.disabled = false;
+        btn.textContent = 'Enter the room';
+        stage.hidden = true;
+      }
+    });
+  });
+</script>

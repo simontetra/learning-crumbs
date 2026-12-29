@@ -1,0 +1,47 @@
+---
+// PREVIEW ONLY (noindex). The gallery as a 3D room. The live gallery page is unchanged.
+import Base from '../../../layouts/Base.astro';
+import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import ShareLinks from '../../../components/ShareLinks.astro';
+import RoomStage from '../../../components/3d/RoomStage.astro';
+import GalleryRoom from '../../../components/3d/GalleryRoom.astro';
+import { galleries, galleryUrl, exhibitUrl, allExhibits } from '../../../lib/site';
+
+export async function getStaticPaths() {
+  return galleries.map((g) => ({ params: { slug: g.slug }, props: { gallery: g } }));
+}
+const { gallery } = Astro.props;
+const exhibits = (await allExhibits()).filter((e) => e.data.gallery === gallery.slug);
+const at = galleries.findIndex((g) => g.slug === gallery.slug);
+const prevRoom = at > 0 ? galleries[at - 1] : undefined;
+const nextRoom = at < galleries.length - 1 ? galleries[at + 1] : undefined;
+const roomConfig = {
+  title: gallery.title,
+  fill: "#8a5a44", // this room's colour from global.css (--bld-fill); a lookup table comes with the full rollout
+  exhibits: exhibits.map((e) => ({
+    title: e.data.title,
+    summary: e.data.summary,
+    url: exhibitUrl(e.id),
+    accession: e.data.accession,
+    image: e.data.image?.src,
+    alt: e.data.image?.alt,
+  })),
+  prev: prevRoom ? { title: prevRoom.title, url: galleryUrl(prevRoom.slug) } : undefined,
+  next: nextRoom ? { title: nextRoom.title, url: galleryUrl(nextRoom.slug) } : undefined,
+};
+---
+<Base title={`${gallery.title} (3D preview)`} description={gallery.summary} nav="galleries" noindex>
+  <div class="room-top">
+    <Breadcrumbs trail={[{ name: 'Galleries', href: '/galleries/' }, { name: gallery.title }]} />
+  </div>
+  <section class="placard" data-gallery={gallery.slug}>
+    <span class="eyebrow">{exhibits.length} exhibits</span>
+    <h1>{gallery.title}</h1>
+    <p class="q" set:html={`“${gallery.question}”`} />
+    <p class="voice" set:html={gallery.placard} />
+  </section>
+  <GalleryRoom config={roomConfig} />
+  <h2 class="list-h">All exhibits in this room</h2>
+  <RoomStage exhibits={exhibits} roomLabel={gallery.title} />
+  <ShareLinks path={galleryUrl(gallery.slug)} text={`${gallery.title}: ${gallery.question} Learning Crumbs`} />
+</Base>
