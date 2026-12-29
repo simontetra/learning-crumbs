@@ -34,6 +34,7 @@ const ld = {
     <h1>{gallery.title}</h1>
     <p class="q" set:html={`“${gallery.question}”`} />
     <p class="voice" set:html={gallery.placard} />
+    <a class="floor-link" href={`/preview-3d/galleries/${gallery.slug}/`}>Enter the room in 3D →</a>
   </section>
   <ol class="walk">
     {exhibits.map((e) => <li><ExhibitCard exhibit={e} /></li>)}
