@@ -246,6 +246,7 @@ function figure(o: FigureOpts): THREE.Group {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
   hair.position.set(0, headY + 0.01, 0.01);
   g.add(head, hair);
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }
 
@@ -273,12 +274,15 @@ function guard(): THREE.Group {
   const badge = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), brass);
   badge.position.set(-0.1, 0.93 + 0.04, 0.2);
   g.add(chairSeat, chairBack, chairLegs, fig, cap, peak, badge);
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }
 
 export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab';
@@ -345,6 +349,20 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
 
   // Light: warm ceiling lamps and a soft overall wash.
   scene.add(new THREE.HemisphereLight('#fff6e6', '#7a6a58', 1.2));
+  // A soft window-like light from high above, giving gentle shadows under the seating and figures.
+  const sun = new THREE.DirectionalLight('#ffe9c4', 0.8);
+  sun.position.set(-3, 6, 3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -7;
+  sun.shadow.camera.right = 7;
+  sun.shadow.camera.top = 7;
+  sun.shadow.camera.bottom = -7;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 20;
+  sun.shadow.radius = 5;
+  sun.shadow.bias = -0.0006;
+  scene.add(sun);
   const fixtureMat = new THREE.MeshStandardMaterial({ color: '#b8995a', metalness: 0.5, roughness: 0.4 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#fff3d6' });
   for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) {
@@ -363,18 +381,35 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
 
   // The room itself: floor, ceiling and four plastered walls.
   const woodTex = canvasTexture(256, 256, (ctx, w, h) => {
-    const tones = ['#b58a5a', '#a87c4e', '#bd9362'];
-    for (let x = 0; x < w; x += 32) {
-      ctx.fillStyle = tones[(x / 32) % 3];
-      ctx.fillRect(x, 0, 32, h);
+    const tones = ['#b98d5e', '#ab7f50', '#c29868', '#a57a4b'];
+    const plank = 32;
+    for (let x = 0; x < w; x += plank) {
+      ctx.fillStyle = tones[(x / plank) % tones.length];
+      ctx.fillRect(x, 0, plank, h);
+      for (let g = 0; g < 14; g++) {
+        ctx.strokeStyle = `rgba(90,58,30,${0.08 + Math.random() * 0.12})`;
+        ctx.lineWidth = 0.6 + Math.random();
+        ctx.beginPath();
+        const gx = x + 3 + Math.random() * (plank - 6);
+        ctx.moveTo(gx, 0);
+        for (let y = 0; y <= h; y += 16) ctx.lineTo(gx + Math.sin(y / 23 + g) * 1.5, y);
+        ctx.stroke();
+      }
       ctx.fillStyle = 'rgba(60,40,20,0.35)';
       ctx.fillRect(x, 0, 2, h);
+    }
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = 'rgba(255,240,210,0.05)';
+      ctx.beginPath();
+      ctx.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 30, 6 + Math.random() * 10, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   });
   woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
   woodTex.repeat.set(4, 4);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7 }));
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   scene.add(floor);
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 1 }));
   ceiling.rotation.x = Math.PI / 2;
@@ -384,9 +419,18 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const plasterTex = canvasTexture(256, 256, (ctx, w, h) => {
     ctx.fillStyle = PLASTER;
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(90,80,60,0.05)';
-      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 20 + Math.random() * 50;
+      const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const tint = Math.random() < 0.5 ? '255,250,235' : '150,130,100';
+      grd.addColorStop(0, `rgba(${tint},0.09)`);
+      grd.addColorStop(1, `rgba(${tint},0)`);
+      ctx.fillStyle = grd;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 700; i++) {
+      ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.1)' : 'rgba(90,80,60,0.04)';
+      ctx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
     }
   });
   plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
@@ -399,6 +443,7 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, H), wallMat);
     wall.position.set(w.origin.x, H / 2, w.origin.z);
     wall.lookAt(wall.position.clone().add(w.normal));
+    wall.receiveShadow = true;
     scene.add(wall);
 
     const quarterTurn = w.normal.x !== 0 ? Math.PI / 2 : 0;
@@ -516,11 +561,14 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.3), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }));
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(0, 0.012, 0.3);
+  rug.receiveShadow = true;
   scene.add(rug);
 
   // Seating in the middle of the room, and visitors looking at the exhibits.
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
   bench.position.set(0, 0.225, 0.6);
+  bench.castShadow = true;
+  bench.receiveShadow = true;
   scene.add(bench);
   const seated = figure({ shirt: '#3d6a8c', seated: true, hair: '#6b4a2e' });
   seated.position.set(-0.5, 0.45, 0.6);
@@ -544,15 +592,35 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
 
   // Potted plants on open floor, clear of the wall exhibits.
   const plant = new THREE.Group();
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.45, 14), new THREE.MeshStandardMaterial({ color: '#8c4a2f', roughness: 0.9 }));
-  pot.position.y = 0.225;
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#3f6b3a', roughness: 0.9 });
-  for (const [dx, dy, dz, r] of [[0, 0.95, 0, 0.42], [-0.22, 0.75, 0.1, 0.28], [0.25, 0.8, -0.12, 0.3], [0.05, 1.3, 0.05, 0.26]] as const) {
+  const pot = new THREE.Mesh(
+    new THREE.LatheGeometry([
+      new THREE.Vector2(0, 0), new THREE.Vector2(0.15, 0), new THREE.Vector2(0.18, 0.08),
+      new THREE.Vector2(0.22, 0.3), new THREE.Vector2(0.24, 0.42), new THREE.Vector2(0.26, 0.47),
+      new THREE.Vector2(0.22, 0.47), new THREE.Vector2(0, 0.47),
+    ], 24),
+    new THREE.MeshStandardMaterial({ color: '#a4603c', roughness: 0.95 }),
+  );
+  pot.position.y = 0;
+  const leafMat = new THREE.MeshStandardMaterial({
+    map: canvasTexture(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#4d7a43';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 500; i++) {
+        ctx.fillStyle = Math.random() < 0.5 ? 'rgba(120,170,90,0.35)' : 'rgba(30,60,30,0.3)';
+        ctx.beginPath();
+        ctx.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }),
+    roughness: 0.95,
+  });
+  for (const [dx, dy, dz, r] of [[0, 0.95, 0, 0.42], [-0.22, 0.75, 0.1, 0.28], [0.25, 0.8, -0.12, 0.3], [0.05, 1.3, 0.05, 0.26], [-0.3, 1.0, -0.1, 0.24], [0.3, 1.1, 0.12, 0.24], [0, 0.6, 0.22, 0.24], [-0.12, 1.25, -0.2, 0.2], [0.18, 0.55, -0.22, 0.22]] as const) {
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), leafMat);
     leaf.position.set(dx, dy, dz);
     plant.add(leaf);
   }
   plant.add(pot);
+  plant.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   plant.position.set(-3.4, 0, 0.6);
   scene.add(plant);
   const plant2 = plant.clone();
