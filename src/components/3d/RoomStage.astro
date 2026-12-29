@@ -1,0 +1,73 @@
+---
+// The gallery as a room: exhibits stand on plinths in a shallow perspective stage.
+// It is one ordered list in every mode, so screen readers and keyboards always get the same
+// links in the same order. "Plain list" only turns the depth off; it does not change the markup.
+import PlinthCard from './PlinthCard.astro';
+import type { Exhibit } from '../../lib/site';
+
+interface Props { exhibits: Exhibit[]; roomLabel: string }
+const { exhibits, roomLabel } = Astro.props;
+---
+<section class="room" data-view="stage" aria-label={`Exhibits in ${roomLabel}`}>
+  <div class="room-tools">
+    <button type="button" class="view-toggle" data-view-toggle aria-pressed="true">
+      <span data-toggle-label>Plain list</span>
+    </button>
+  </div>
+  <ol class="stage">
+    {exhibits.map((e, i) => <PlinthCard exhibit={e} index={i} />)}
+  </ol>
+</section>
+
+<style>
+  .room-tools { display: flex; justify-content: flex-end; margin: 8px 0 4px; }
+  .view-toggle {
+    font: inherit; font-family: var(--font-label); font-size: 0.85rem; color: var(--accent);
+    background: none; border: 1px solid var(--accent); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  }
+  .view-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .stage {
+    list-style: none; margin: 0; padding: 24px 0 8px;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px;
+    position: relative;
+  }
+  /* A floor under the room: a soft, flat shadow that suggests the plinths stand on something. */
+  .stage::before {
+    content: ""; position: absolute; left: 4%; right: 4%; bottom: -6px; height: 28px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(37 43 32 / 0.18), transparent);
+    pointer-events: none;
+  }
+  /* Phones and plain-list mode: a single column with no depth at all. */
+  .room[data-view="list"] .stage { grid-template-columns: 1fr; gap: 20px; perspective: none; }
+  @media (min-width: 760px) {
+    .room[data-view="stage"] .stage {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      perspective: 1200px; perspective-origin: 50% 20%;
+    }
+  }
+  @media (max-width: 559px) {
+    .stage { grid-template-columns: 1fr; perspective: none; }
+  }
+</style>
+
+<script>
+  // Remember the choice for this visitor only (a convenience, not stored anywhere else).
+  const room = document.querySelector<HTMLElement>('.room');
+  const toggle = room?.querySelector<HTMLButtonElement>('[data-view-toggle]');
+  const label = room?.querySelector<HTMLElement>('[data-toggle-label]');
+  if (room && toggle && label) {
+    const set = (view: 'stage' | 'list') => {
+      room.dataset.view = view;
+      const onStage = view === 'stage';
+      toggle.setAttribute('aria-pressed', String(onStage));
+      label.textContent = onStage ? 'Plain list' : 'Room view';
+      try { localStorage.setItem('lc-room-view', view); } catch { /* private window: no memory, fine */ }
+    };
+    try {
+      const saved = localStorage.getItem('lc-room-view');
+      if (saved === 'list' || saved === 'stage') set(saved);
+    } catch { /* ignore */ }
+    toggle.addEventListener('click', () => set(room.dataset.view === 'stage' ? 'list' : 'stage'));
+  }
+</script>

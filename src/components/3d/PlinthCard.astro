@@ -1,0 +1,89 @@
+---
+// One exhibit as a card standing on a plinth. Only the picture is given depth: it lifts on hover
+// and tilts with the pointer. The words sit on a flat layer, so they stay sharp and never warp.
+import { exhibitUrl, type Exhibit } from '../../lib/site';
+
+interface Props { exhibit: Exhibit; index: number }
+const { exhibit, index } = Astro.props;
+const d = exhibit.data;
+// Cards further back in the room get a touch more shadow, a cheap stand-in for depth fog.
+const depth = Math.min(3, Math.floor(index / 3));
+---
+<li class="plinth" data-gallery={d.gallery} style={`--depth:${depth}`}>
+  <a class="plinth-link" href={exhibitUrl(exhibit.id)} data-tilt>
+    <span class="plinth-top">
+      <span class="plinth-picture">
+        {d.image
+          ? <img src={d.image.src} alt={d.image.alt} loading="lazy" decoding="async" class={d.image.fit === 'contain' ? 'print' : undefined} />
+          : <span class="plate-word" aria-hidden="true">{d.plate}</span>}
+      </span>
+      <span class="plinth-slab" aria-hidden="true"></span>
+    </span>
+    <span class="plinth-face">
+      <span class="plinth-acc">{d.accession}</span>
+      <span class="plinth-title">{d.title}</span>
+      <span class="plinth-sum">{d.summary}</span>
+    </span>
+  </a>
+</li>
+
+<style>
+  .plinth { list-style: none; position: relative; }
+  .plinth-link {
+    display: flex; flex-direction: column; gap: 12px; color: inherit; text-decoration: none;
+    padding: 12px; border-radius: 16px;
+  }
+  .plinth-top {
+    position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 8px;
+    background: var(--plate); transform-style: preserve-3d; --lift: 0px; --rx: 0deg; --ry: 0deg;
+    transform: translateZ(var(--lift)) rotateX(var(--rx)) rotateY(var(--ry));
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.45s ease;
+    box-shadow: 0 1px 0 var(--rule), 0 8px 0 -3px var(--plate), 0 18px 22px -14px rgb(37 43 32 / 0.45);
+  }
+  .plinth-picture { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; }
+  .plinth-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .plinth-picture img.print { object-fit: contain; background: var(--label); }
+  .plate-word { display: flex; height: 100%; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 700; font-size: 1.6rem; color: var(--heading); }
+  /* The slab is the plinth the card stands on: a flat strip under the picture, pushed back in depth. */
+  .plinth-slab {
+    position: absolute; left: 6%; right: 6%; bottom: -10px; height: 12px; border-radius: 3px;
+    background: var(--room-fill, var(--heading)); opacity: 0.85; transform: translateZ(-8px);
+  }
+  .plinth-picture::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent 40%, rgb(37 43 32 / calc(var(--depth, 0) * 0.07)));
+  }
+  .plinth-face { display: flex; flex-direction: column; gap: 4px; }
+  .plinth-acc { font-family: var(--font-label); font-size: 0.8rem; color: var(--muted); }
+  .plinth-title { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--heading); }
+  .plinth-sum { font-family: var(--font-body); font-size: 0.95rem; color: var(--ink); line-height: 1.45; }
+  .plinth-link:hover .plinth-top, .plinth-link:focus-visible .plinth-top { --lift: 14px; }
+  .plinth-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plinth-top { transition: none; }
+  }
+</style>
+
+<script>
+  // Pointer tilt on the picture only. Off for reduced motion, touch screens and no-3D browsers.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fine = matchMedia('(pointer: fine)').matches;
+  if (!reduced && fine && CSS.supports('transform-style', 'preserve-3d')) {
+    document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((link) => {
+      const top = link.querySelector<HTMLElement>('.plinth-top');
+      if (!top) return;
+      link.addEventListener('pointermove', (e) => {
+        const r = link.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        top.style.setProperty('--ry', (x * 8).toFixed(2) + 'deg');
+        top.style.setProperty('--rx', (-y * 8).toFixed(2) + 'deg');
+      });
+      link.addEventListener('pointerleave', () => {
+        top.style.setProperty('--rx', '0deg');
+        top.style.setProperty('--ry', '0deg');
+      });
+    });
+  }
+</script>

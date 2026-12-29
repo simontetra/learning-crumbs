@@ -1,0 +1,71 @@
+---
+// PREVIEW ONLY (noindex). The exhibit with a plinth plate and the "your trail" floor.
+// The exhibit text, sources and share links are the same content as the live page.
+import Base from '../../../layouts/Base.astro';
+import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import ShareLinks from '../../../components/ShareLinks.astro';
+import TrailFloor from '../../../components/3d/TrailFloor.astro';
+import { render } from 'astro:content';
+import { allExhibits, galleryOf, galleryUrl, exhibitUrl } from '../../../lib/site';
+
+export async function getStaticPaths() {
+  const all = await allExhibits();
+  return all.map((e) => ({ params: { slug: e.id }, props: { exhibit: e } }));
+}
+const { exhibit } = Astro.props;
+const d = exhibit.data;
+const gallery = galleryOf(d.gallery);
+const { Content } = await render(exhibit);
+---
+<Base title={`${d.title} (3D preview)`} description={d.summary} nav="galleries" noindex>
+  <Breadcrumbs trail={[{ name: 'Galleries', href: '/galleries/' }, { name: gallery.title, href: galleryUrl(gallery.slug) }, { name: d.title }]} />
+
+  <article class="exhibit-stage" data-gallery={d.gallery}>
+    <figure class="plinth-figure">
+      <div class="plinth-top">
+        {d.image
+          ? <img src={d.image.src} alt={d.image.alt} class={d.image.fit === 'contain' ? 'print' : undefined} />
+          : <span class="plate-word" aria-hidden="true">{d.plate}</span>}
+      </div>
+      <div class="plinth-base" aria-hidden="true"></div>
+      {d.image && <figcaption class="credit">{d.image.credit}{d.image.licence ? `, ${d.image.licence}` : ''}</figcaption>}
+    </figure>
+
+    <header class="exhibit-head">
+      <span class="eyebrow">{d.accession} · {gallery.title}</span>
+      <h1>{d.title}</h1>
+      <p class="q" set:html={`“${d.question}”`} />
+    </header>
+
+    <div class="prose"><Content /></div>
+
+    <section class="sources" aria-labelledby="sources-h">
+      <h2 id="sources-h">Sources</h2>
+      <ol>
+        {d.sources.map((s) => <li><a href={s.url} rel="noopener">{s.title}</a></li>)}
+      </ol>
+    </section>
+
+    <ShareLinks path={exhibitUrl(exhibit.id)} text={`${d.title}: ${d.question} Learning Crumbs`} />
+  </article>
+
+  <TrailFloor id={exhibit.id} title={d.title} url={exhibitUrl(exhibit.id)} />
+</Base>
+
+<style>
+  .exhibit-stage { display: grid; gap: 24px; }
+  /* The picture stands on a plinth. Depth is only on the plinth; the text below stays flat. */
+  .plinth-figure { margin: 0; perspective: 1000px; display: grid; justify-items: center; }
+  .plinth-top {
+    width: min(100%, 520px); aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--plate);
+    transform: rotateX(8deg); transform-style: preserve-3d;
+    box-shadow: 0 1px 0 var(--rule), 0 24px 30px -18px rgb(37 43 32 / 0.5);
+  }
+  .plinth-top img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .plinth-top img.print { object-fit: contain; background: var(--label); }
+  .plate-word { display: flex; height: 100%; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 700; font-size: 2rem; color: var(--heading); }
+  .plinth-base { width: min(88%, 480px); height: 14px; margin-top: -4px; border-radius: 0 0 6px 6px; background: var(--room-fill, var(--heading)); opacity: 0.8; }
+  .credit { margin-top: 8px; font-family: var(--font-label); font-size: 0.8rem; color: var(--muted); text-align: center; }
+  .sources ol { padding-left: 1.2em; }
+  @media (prefers-reduced-motion: reduce) { .plinth-top { transform: none; } }
+</style>

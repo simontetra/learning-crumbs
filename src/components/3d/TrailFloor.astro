@@ -1,0 +1,61 @@
+---
+// "Your trail so far": the exhibits this visitor has seen, drawn as stones on a receding floor.
+// The floor is decoration only. The links are a plain list on top of it, flat and readable.
+// The trail lives in this browser's localStorage. If storage is blocked, the trail is simply empty.
+interface Props { id: string; title: string; url: string }
+const { id, title, url } = Astro.props;
+---
+<nav class="trail" aria-label="Your trail so far" data-current={id} data-title={title} data-url={url}>
+  <div class="trail-floor" aria-hidden="true"></div>
+  <p class="trail-head">Your trail so far</p>
+  <ol class="trail-list" data-trail-list></ol>
+  <p class="trail-empty" data-trail-empty>Your trail starts here.</p>
+</nav>
+
+<style>
+  .trail { position: relative; margin: 48px 0 8px; padding: 18px 0 24px; }
+  .trail-floor {
+    position: absolute; inset: 0 0 8px 0; border-radius: 16px; background: var(--label);
+    border: 1px solid var(--rule); transform: perspective(700px) rotateX(38deg); transform-origin: 50% 100%;
+    background-image: radial-gradient(circle, var(--pebble) 2px, transparent 2.5px);
+    background-size: 22px 22px; opacity: 0.9;
+  }
+  .trail-head { position: relative; margin: 0 0 10px; font-family: var(--font-label); font-size: 0.85rem; color: var(--muted); }
+  .trail-list { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .trail-list a {
+    display: inline-block; padding: 6px 12px; border-radius: 999px; background: var(--label);
+    border: 1px solid var(--rule); color: var(--heading); text-decoration: none; font-size: 0.95rem;
+  }
+  .trail-list a:hover, .trail-list a:focus-visible { border-color: var(--accent); }
+  .trail-list [aria-current="page"] { border-color: var(--pebble-on); background: var(--pebble-on); color: var(--label); }
+  .trail-empty { position: relative; margin: 8px 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+
+<script>
+  // Keeps the last eight exhibits. Errors are swallowed: the page works without memory.
+  const nav = document.querySelector<HTMLElement>('.trail');
+  if (nav) {
+    const list = nav.querySelector<HTMLOListElement>('[data-trail-list]')!;
+    const empty = nav.querySelector<HTMLElement>('[data-trail-empty]')!;
+    const current = { id: nav.dataset.current!, title: nav.dataset.title!, url: nav.dataset.url! };
+    type Stone = { id: string; title: string; url: string };
+    let trail: Stone[] = [];
+    try { trail = JSON.parse(localStorage.getItem('lc-trail') || '[]'); } catch { trail = []; }
+    if (!Array.isArray(trail)) trail = [];
+    trail = trail.filter((s) => s && s.id !== current.id);
+    trail.push(current);
+    trail = trail.slice(-8);
+    try { localStorage.setItem('lc-trail', JSON.stringify(trail)); } catch { /* ignore */ }
+
+    empty.hidden = trail.length > 1;
+    trail.forEach((s) => {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = s.url;
+      a.textContent = s.title;
+      if (s.id === current.id) a.setAttribute('aria-current', 'page');
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+  }
+</script>
