@@ -10,22 +10,32 @@ export interface RoomExhibit {
   accession: string;
   image?: string;
   alt?: string;
+  paragraphs: string[]; // the full exhibit text, as plain paragraphs, shown when a visitor expands it
 }
 export interface RoomLink { title: string; url: string }
 export interface RoomConfig {
   title: string;
-  fill: string; // the room's colour, from global.css, used for the doorways and the stand
+  fill: string; // the room's colour, used for the doorways
   exhibits: RoomExhibit[];
   prev?: RoomLink;
   next?: RoomLink;
 }
-interface Info { url: string; title: string; summary?: string }
+interface Info {
+  url: string;
+  title: string;
+  summary?: string;
+  accession?: string;
+  paragraphs?: string[]; // present only for exhibits: clicking one expands its text
+  kind: 'exhibit' | 'door' | 'map';
+}
 
 const R = 5; // half the width and depth of the room, in metres
 const H = 4; // ceiling height
 const EYE = 1.6; // eye height
-const FW = 1.7; // picture box, before the picture is fitted inside it
+const FW = 1.7; // picture box
 const FH = 1.3;
+const LABEL_W = 1.7; // the text label under each picture
+const LABEL_H = 0.58;
 const PLASTER = '#ebe5d3';
 
 interface Wall { origin: THREE.Vector3; along: THREE.Vector3; normal: THREE.Vector3 }
@@ -59,7 +69,7 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   return t;
 }
 
-// Splits text into lines that fit a width. Used for the words painted onto the pictures and plaques.
+// Splits text into lines that fit a width.
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(/\s+/);
   const lines: string[] = [];
@@ -72,46 +82,52 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
+// The picture for an exhibit that has no image yet: a cream card with its number and title.
 function placeholderTexture(e: RoomExhibit): THREE.CanvasTexture {
   return canvasTexture(512, 384, (ctx, w, h) => {
     ctx.fillStyle = '#f7f3e6';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#d2d8bf';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(24, 24, w - 48, h - 48);
     ctx.fillStyle = '#5c6450';
     ctx.font = '26px "Courier Prime", "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(e.accession, w / 2, 90);
     ctx.fillStyle = '#33462b';
     ctx.font = '700 46px Alegreya, Georgia, serif';
-    const lines = wrap(ctx, e.title, w - 120);
-    lines.slice(0, 4).forEach((l, i) => ctx.fillText(l, w / 2, 170 + i * 54));
+    wrap(ctx, e.title, w - 120).slice(0, 4).forEach((l, i) => ctx.fillText(l, w / 2, 170 + i * 54));
   });
 }
 
-function plaqueTexture(e: RoomExhibit): THREE.CanvasTexture {
-  return canvasTexture(512, 128, (ctx, w, h) => {
+// The wall label under a picture: number, title and the start of the summary.
+function labelTexture(e: RoomExhibit): THREE.CanvasTexture {
+  return canvasTexture(768, 260, (ctx, w) => {
     ctx.fillStyle = '#f4efdf';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, w, 260);
     ctx.strokeStyle = '#8e5f17';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, w - 20, 240);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#5c6450';
-    ctx.font = '22px "Courier Prime", "Courier New", monospace';
-    ctx.fillText(e.accession, w / 2, 40);
+    ctx.font = '26px "Courier Prime", "Courier New", monospace';
+    ctx.fillText(e.accession, w / 2, 48);
     ctx.fillStyle = '#252b20';
-    let size = 40;
+    let size = 42;
     ctx.font = `700 ${size}px Alegreya, Georgia, serif`;
-    while (ctx.measureText(e.title).width > w - 60 && size > 18) {
+    while (ctx.measureText(e.title).width > w - 80 && size > 22) {
       size -= 2;
       ctx.font = `700 ${size}px Alegreya, Georgia, serif`;
     }
-    ctx.fillText(e.title, w / 2, 92);
+    ctx.fillText(e.title, w / 2, 102);
+    ctx.font = '26px "Alegreya Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#4b5444';
+    const lines = wrap(ctx, e.summary, w - 120);
+    lines.slice(0, 3).forEach((l, i) => {
+      const last = i === 2 && lines.length > 3;
+      ctx.fillText(last ? `${l.replace(/[.,;:]?$/, '')}…` : l, w / 2, 150 + i * 34);
+    });
   });
 }
 
+// A doorway: a panel in the room's colour with a label and the name of the room beyond.
 function doorTexture(label: string, title: string, fill: string): THREE.CanvasTexture {
   return canvasTexture(256, 448, (ctx, w, h) => {
     ctx.fillStyle = fill;
@@ -121,10 +137,10 @@ function doorTexture(label: string, title: string, fill: string): THREE.CanvasTe
     ctx.strokeRect(14, 14, w - 28, h - 28);
     ctx.fillStyle = '#f4efdf';
     ctx.textAlign = 'center';
-    ctx.font = '40px "Alegreya", Georgia, serif';
+    ctx.font = '24px "Alegreya", Georgia, serif';
     ctx.fillText(label, w / 2, 110);
-    ctx.font = '700 30px Alegreya, Georgia, serif';
-    wrap(ctx, title, w - 50).slice(0, 4).forEach((l, i) => ctx.fillText(l, w / 2, 190 + i * 40));
+    ctx.font = '700 26px Alegreya, Georgia, serif';
+    wrap(ctx, title, w - 60).slice(0, 4).forEach((l, i) => ctx.fillText(l, w / 2, 170 + i * 36));
   });
 }
 
@@ -136,7 +152,7 @@ function mapTexture(title: string): THREE.CanvasTexture {
     ctx.font = '700 36px Alegreya, Georgia, serif';
     ctx.textAlign = 'center';
     ctx.fillText('Floor plan', w / 2, 52);
-    // A small plan of this floor: nine rooms in a grid, with this room picked out.
+    // A small plan of the floor: nine rooms in a grid, with this room picked out.
     const cell = 80, x0 = w / 2 - 1.5 * cell, y0 = 90;
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
@@ -152,6 +168,29 @@ function mapTexture(title: string): THREE.CanvasTexture {
     ctx.font = '20px "Alegreya Sans", system-ui, sans-serif';
     ctx.fillText(title, w / 2, h - 18);
   });
+}
+
+// A classic gold frame: a flat ring with bevelled edges, cut to hold the picture.
+function goldFrameGeometry(): THREE.ExtrudeGeometry {
+  const ow = FW + 0.34, oh = FH + 0.34;
+  const shape = new THREE.Shape();
+  shape.moveTo(-ow / 2, -oh / 2);
+  shape.lineTo(ow / 2, -oh / 2);
+  shape.lineTo(ow / 2, oh / 2);
+  shape.lineTo(-ow / 2, oh / 2);
+  shape.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(-FW / 2, -FH / 2);
+  hole.lineTo(-FW / 2, FH / 2);
+  hole.lineTo(FW / 2, FH / 2);
+  hole.lineTo(FW / 2, -FH / 2);
+  hole.closePath();
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.07, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 1,
+  });
+  geo.translate(0, 0, -0.035);
+  return geo;
 }
 
 function person(color: string, seated: boolean): THREE.Group {
@@ -187,6 +226,43 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   popup.className = 'walk-pop';
   popup.hidden = true;
   host.appendChild(popup);
+
+  // The expanded text for an exhibit: opens over the room, closes with its button or Escape.
+  const panel = document.createElement('div');
+  panel.className = 'walk-panel';
+  panel.hidden = true;
+  host.appendChild(panel);
+  const closePanel = () => {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    host.focus({ preventScroll: true });
+  };
+  const openPanel = (info: Info) => {
+    panel.replaceChildren();
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'walk-panel-close';
+    close.textContent = 'Close';
+    close.addEventListener('click', closePanel);
+    const acc = document.createElement('p');
+    acc.className = 'walk-panel-acc';
+    acc.textContent = info.accession ?? '';
+    const head = document.createElement('h3');
+    head.textContent = info.title;
+    panel.append(close, acc, head);
+    for (const text of info.paragraphs ?? []) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      panel.appendChild(p);
+    }
+    const link = document.createElement('a');
+    link.href = info.url;
+    link.className = 'walk-panel-link';
+    link.textContent = 'Open the exhibit page →';
+    panel.appendChild(link);
+    panel.hidden = false;
+    close.focus();
+  };
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PLASTER);
@@ -251,10 +327,12 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     scene.add(wall);
   }
 
-  // Everything a visitor can click or hover: pictures and doorways.
+  // Everything a visitor can click or hover: pictures, labels, doorways and the floor plan.
   const clickable = new THREE.Group();
   scene.add(clickable);
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#4a3626', roughness: 0.6 });
+  const goldGeo = goldFrameGeometry();
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#d4af5a', metalness: 0.45, roughness: 0.4 });
+  const backingMat = new THREE.MeshStandardMaterial({ color: '#2a2118', roughness: 1 });
 
   // Put an object on a wall, a little out from it, facing into the room.
   const hang = (obj: THREE.Object3D, wi: number, s: number, y: number, lift: number) => {
@@ -275,22 +353,25 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     else mesh.scale.set(a / box, 1, 1);
   };
 
-  const makeFrame = (e: RoomExhibit): THREE.Group => {
+  const makeExhibit = (e: RoomExhibit): THREE.Group => {
     const g = new THREE.Group();
-    const info: Info = { url: e.url, title: e.title, summary: e.summary };
+    const info: Info = { url: e.url, title: e.title, summary: e.summary, accession: e.accession, paragraphs: e.paragraphs, kind: 'exhibit' };
     g.userData = info;
-    const border = new THREE.Mesh(new THREE.BoxGeometry(FW + 0.14, FH + 0.14, 0.06), frameMat);
-    border.position.z = -0.02;
+
+    const frame = new THREE.Mesh(goldGeo, goldMat);
+    const backing = new THREE.Mesh(new THREE.PlaneGeometry(FW, FH), backingMat);
+    backing.position.z = -0.012;
     const picMat = new THREE.MeshStandardMaterial({ map: placeholderTexture(e), roughness: 0.85 });
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(FW, FH), picMat);
-    pic.position.z = 0.012;
-    const plaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 0.24),
-      new THREE.MeshStandardMaterial({ map: plaqueTexture(e), roughness: 0.6 }),
+    pic.position.z = 0.002;
+    const label = new THREE.Mesh(
+      new THREE.PlaneGeometry(LABEL_W, LABEL_H),
+      new THREE.MeshStandardMaterial({ map: labelTexture(e), roughness: 0.6 }),
     );
-    plaque.position.set(0, -FH / 2 - 0.27, 0.012);
-    border.userData = pic.userData = plaque.userData = info;
-    g.add(border, pic, plaque);
+    label.position.set(0, -FH / 2 - 0.49, 0.01);
+    frame.userData = backing.userData = pic.userData = label.userData = info;
+    g.add(frame, backing, pic, label);
+
     if (e.image) {
       new THREE.TextureLoader().load(e.image, (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
@@ -308,23 +389,24 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     const wi = i % 4;
     const onThisWall = cfg.exhibits.map((_, j) => j).filter((j) => j % 4 === wi);
     const s = slots(onThisWall.length, wi)[onThisWall.indexOf(i)];
-    const g = makeFrame(e);
+    const g = makeExhibit(e);
     hang(g, wi, s, EYE + 0.15, 0.04);
     clickable.add(g);
   });
 
-  // Doorways on the south wall, either side of the middle.
-  const doorway = (link: RoomLink | undefined, label: string, s: number) => {
-    if (!link) return;
-    const info: Info = { url: link.url, title: link.title };
-    const mat = new THREE.MeshStandardMaterial({ map: doorTexture(label, link.title, cfg.fill), roughness: 0.7 });
+  // Doorways on the south wall, either side of the middle. Each always appears: with no room
+  // beyond, it leads back to the galleries list instead.
+  const doorway = (link: RoomLink | undefined, label: string, fallbackTitle: string, s: number) => {
+    const target = link ?? { title: fallbackTitle, url: '/galleries/' };
+    const info: Info = { url: target.url, title: target.title, kind: 'door' };
+    const mat = new THREE.MeshStandardMaterial({ map: doorTexture(label, target.title, cfg.fill), roughness: 0.7 });
     const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), mat);
     door.userData = info;
     hang(door, 2, s, 1.2, 0.03);
     clickable.add(door);
   };
-  doorway(cfg.prev, '← Previous room', -1.5);
-  doorway(cfg.next, 'Next room →', 1.5);
+  doorway(cfg.prev, '← Previous room', 'Back to the galleries', -1.5);
+  doorway(cfg.next, 'Next room →', 'Coming soon', 1.5);
 
   // Seating in the middle of the room, and two people looking at the exhibits.
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
@@ -337,19 +419,21 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
   standing.position.set(-1.8, 0, -1.2);
   scene.add(standing);
 
-  // A stand with a floor plan, in the east of the room, turned towards the middle.
+  // A stand with a floor plan, in the south-east corner. Clicking it opens the floor plan page.
   const stand = new THREE.Group();
+  const mapInfo: Info = { url: '/map/', title: 'Floor plan', summary: 'See where this room sits on the building.', kind: 'map' };
+  stand.userData = mapInfo;
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 0.5), new THREE.MeshStandardMaterial({ color: '#7b5636', roughness: 0.8 }));
   base.position.y = 0.5;
-  const panel = new THREE.Mesh(
+  const panelMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1, 0.7),
     new THREE.MeshStandardMaterial({ map: mapTexture(cfg.title), roughness: 0.7 }),
   );
-  panel.position.set(0, 1.35, 0.27);
-  stand.add(base, panel);
+  panelMesh.position.set(0, 1.35, 0.27);
+  stand.add(base, panelMesh);
   stand.position.set(3.3, 0, 2.6);
   stand.lookAt(0, 1.3, 0);
-  scene.add(stand);
+  clickable.add(stand);
 
   // Looking: drag to turn, drag up or down to tilt, or use the arrow keys.
   const ray = new THREE.Raycaster();
@@ -369,15 +453,21 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     const head = document.createElement('strong');
     head.textContent = info.title;
     popup.appendChild(head);
-    if (info.summary) {
-      const sum = document.createElement('span');
-      sum.textContent = info.summary;
-      popup.appendChild(sum);
-    }
+    const hint = document.createElement('span');
+    hint.textContent = info.kind === 'exhibit' ? 'Click to read the text'
+      : info.kind === 'map' ? 'Click to open the floor plan'
+      : 'Click to go through';
+    popup.appendChild(hint);
     const r = host.getBoundingClientRect();
     popup.style.left = `${e.clientX - r.left + 14}px`;
     popup.style.top = `${e.clientY - r.top + 14}px`;
     popup.hidden = false;
+  };
+
+  // A click opens an exhibit's text, or goes to a doorway or the floor plan.
+  const activate = (info: Info) => {
+    if (info.kind === 'exhibit') openPanel(info);
+    else window.location.href = info.url;
   };
 
   let drag: { x: number; y: number; moved: boolean } | null = null;
@@ -409,12 +499,14 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     canvas.style.cursor = 'grab';
     if (moved) return;
     const info = pick(e);
-    if (info) window.location.href = info.url;
+    if (info) activate(info);
   });
   canvas.addEventListener('pointerleave', () => { popup.hidden = true; });
 
-  // Keyboard: the host is focusable, so arrows turn the view. The list below is still the full route.
+  // Keyboard: the host is focusable, so arrows turn the view and Escape closes an open text.
+  // The list below the room is still the full route for everyone.
   host.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closePanel(); return; }
     const step = 0.12;
     if (e.key === 'ArrowLeft') yaw += step;
     else if (e.key === 'ArrowRight') yaw -= step;
@@ -446,5 +538,6 @@ export function mountRoom(host: HTMLElement, cfg: RoomConfig): () => void {
     renderer.dispose();
     canvas.remove();
     popup.remove();
+    panel.remove();
   };
 }

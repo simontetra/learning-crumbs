@@ -15,6 +15,12 @@ const exhibits = (await allExhibits()).filter((e) => e.data.gallery === gallery.
 const at = galleries.findIndex((g) => g.slug === gallery.slug);
 const prevRoom = at > 0 ? galleries[at - 1] : undefined;
 const nextRoom = at < galleries.length - 1 ? galleries[at + 1] : undefined;
+// The exhibit's body as plain paragraphs: markdown emphasis and quote marks removed, lists kept as bullets.
+const paragraphs = (body: string | undefined) =>
+  (body ?? '')
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\*\*/g, '').replace(/^>\s?/gm, '').replace(/^\s*-\s+/gm, '• ').trim())
+    .filter(Boolean);
 const roomConfig = {
   title: gallery.title,
   fill: "#8a5a44", // this room's colour from global.css (--bld-fill); a lookup table comes with the full rollout
@@ -25,6 +31,7 @@ const roomConfig = {
     accession: e.data.accession,
     image: e.data.image?.src,
     alt: e.data.image?.alt,
+    paragraphs: paragraphs(e.body),
   })),
   prev: prevRoom ? { title: prevRoom.title, url: galleryUrl(prevRoom.slug) } : undefined,
   next: nextRoom ? { title: nextRoom.title, url: galleryUrl(nextRoom.slug) } : undefined,
